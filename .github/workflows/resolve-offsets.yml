@@ -1,0 +1,60 @@
+name: Resolve iHD crash offsets (Arch 26.3.5-1)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd binutils
+      - name: download Arch packages
+        run: |
+          curl -sL --retry 5 -o md.pkg.tar.zst https://geo.mirror.pkgbuild.com/extra/os/x86_64/intel-media-driver-26.3.5-1-x86_64.pkg.tar.zst
+          curl -sL --retry 5 -o mddbg.pkg.tar.zst https://geo.mirror.pkgbuild.com/extra-debug/os/x86_64/intel-media-driver-debug-26.3.5-1-x86_64.pkg.tar.zst
+          ls -lh *.zst
+      - name: extract
+        run: |
+          mkdir -p rel dbg
+          tar -I zstd -xf md.pkg.tar.zst -C rel
+          tar -I zstd -xf mddbg.pkg.tar.zst -C dbg
+          find rel dbg -name 'iHD*' -exec ls -lh {} \;
+          readelf -n rel/usr/lib/dri/iHD_drv_video.so | grep -A1 'Build ID'
+          readelf -n dbg/usr/lib/debug/usr/lib/dri/iHD_drv_video.so.debug | grep -A1 'Build ID'
+      - name: addr2line
+        run: |
+          DBG=dbg/usr/lib/debug/usr/lib/dri/iHD_drv_video.so.debug
+          {
+            echo "build: intel-media-driver 26.3.5-1 (Arch extra), Broadwell teardown crash"
+            for off in 0x39eef0 0x2a0810 0x398bef 0x298030; do
+              echo "== $off =="
+              addr2line -e $DBG -f -i -C $off
+            done
+            echo "== nearby symbols =="
+            nm -C --defined-only $DBG | sort | awk '$1!=""' > syms.txt
+            python3 - <<'PY'
+          syms=[]
+          for line in open('syms.txt'):
+              p=line.split(None,3)
+              if len(p)>=3 and p[2].lower() in ('t','w'):
+                  try: syms.append((int(p[0],16),p[3].strip()))
+                  except: pass
+          syms.sort()
+          import bisect
+          for off in (0x39eef0,0x2a0810):
+              i=bisect.bisect_right(syms,(off,chr(0x10FFFF)))-1
+              print(f'{off:#x} -> {syms[i][1]} (+{off-syms[i][0]:#x})' if i>=0 else f'{off:#x} -> ?')
+          PY
+          } > offsets.txt 2>&1
+          cat offsets.txt
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ihd-crash-offsets
+          path: |
+            offsets.txt
+            syms.txt
+          if-no-files-found: error
