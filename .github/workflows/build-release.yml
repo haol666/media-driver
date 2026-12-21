@@ -13,12 +13,14 @@ jobs:
           path: media
       - name: checkout libva
         uses: actions/checkout@v4
-        repository: intel/libva
-        path: libva
+        with:
+          repository: intel/libva
+          path: libva
       - name: checkout gmmlib
         uses: actions/checkout@v4
-        repository: intel/gmmlib
-        path: gmmlib
+        with:
+          repository: intel/gmmlib
+          path: gmmlib
       - name: install prerequisites
         run: |
           sudo apt-get update
