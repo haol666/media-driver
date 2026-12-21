@@ -57,6 +57,8 @@ jobs:
           test -n "$so"
           ls -lh "$so"
           cp "$so" /tmp/iHD_drv_video.so
+          strip --strip-unneeded /tmp/iHD_drv_video.so
+          ls -lh /tmp/iHD_drv_video.so
           xz -9 -k /tmp/iHD_drv_video.so
           ls -lh /tmp/iHD_drv_video.so.xz
           sha256sum /tmp/iHD_drv_video.so.xz
