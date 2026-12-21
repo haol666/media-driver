@@ -1,0 +1,66 @@
+name: Build iHD Release
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: checkout media-driver
+        uses: actions/checkout@v4
+        with:
+          path: media
+      - name: checkout libva
+        uses: actions/checkout@v4
+        repository: intel/libva
+        path: libva
+      - name: checkout gmmlib
+        uses: actions/checkout@v4
+        repository: intel/gmmlib
+        path: gmmlib
+      - name: install prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            automake cmake gcc g++ libtool pkg-config \
+            libdrm-dev libx11-dev libx11-xcb-dev libxcb-dri3-dev \
+            libxext-dev libxfixes-dev libwayland-dev make xz-utils
+      - name: build libva
+        run: |
+          cd libva
+          ./autogen.sh --prefix=/usr --libdir=/usr/lib/x86_64-linux-gnu
+          make -j$(nproc)
+          sudo make install
+      - name: build gmmlib
+        run: |
+          cd gmmlib
+          mkdir build && cd build
+          cmake -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib/x86_64-linux-gnu ..
+          make -j$(nproc)
+          sudo make install
+      - name: build media-driver (Release)
+        run: |
+          cd media
+          mkdir build && cd build
+          cmake -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DCMAKE_INSTALL_LIBDIR=/usr/lib/x86_64-linux-gnu \
+            ..
+          make -j$(nproc)
+      - name: pack artifact
+        run: |
+          set -e
+          so=$(find . -name 'iHD_drv_video.so' | head -1)
+          test -n "$so"
+          ls -lh "$so"
+          cp "$so" /tmp/iHD_drv_video.so
+          xz -9 -k /tmp/iHD_drv_video.so
+          ls -lh /tmp/iHD_drv_video.so.xz
+          sha256sum /tmp/iHD_drv_video.so.xz
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: iHD_drv_video-release
+          path: /tmp/iHD_drv_video.so.xz
+          if-no-files-found: error
